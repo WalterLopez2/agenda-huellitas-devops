@@ -21,6 +21,21 @@ public sealed class BaseDeDatos
             fin             TEXT    NOT NULL,
             precio_centavos INTEGER NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS mensajes (
+            id               INTEGER PRIMARY KEY AUTOINCREMENT,
+            cita_id          INTEGER NOT NULL REFERENCES citas (id),
+            telefono         TEXT    NOT NULL,
+            texto            TEXT    NOT NULL,
+            estado           TEXT    NOT NULL DEFAULT 'pendiente',
+            intentos         INTEGER NOT NULL DEFAULT 0,
+            disponible_desde TEXT    NOT NULL,
+            tomado_por       TEXT,
+            tomado_en        TEXT,
+            creado           TEXT    NOT NULL,
+            enviado          TEXT,
+            ultimo_error     TEXT
+        );
         """;
 
     private readonly string _cadenaDeConexion;

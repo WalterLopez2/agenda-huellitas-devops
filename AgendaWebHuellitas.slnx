@@ -6,6 +6,10 @@
     <Project Path="src/Huellitas.Web.Antes/Huellitas.Web.Antes.csproj" />
     <Project Path="src/Huellitas.Web.Api/Huellitas.Web.Api.csproj" />
     <Project Path="src/Huellitas.Web.Nucleo/Huellitas.Web.Nucleo.csproj" />
+    <Project Path="src/Huellitas.Web.Worker/Huellitas.Web.Worker.csproj" />
     <Project Path="src/TelcoNet.Sms/TelcoNet.Sms.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Huellitas.Web.Tests/Huellitas.Web.Tests.csproj" />
   </Folder>
 </Solution>
