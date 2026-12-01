@@ -15,6 +15,8 @@ builder.Services.AddOutputCache();
 
 var app = builder.Build();
 
+app.UseDefaultFiles();
+app.UseStaticFiles();
 app.UseOutputCache();
 
 app.MapPost("/citas", async (SolicitudCita solicitud, RepositorioCitas citas, IOutputCacheStore cache, CancellationToken cancelar) =>
