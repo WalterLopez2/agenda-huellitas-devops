@@ -9,4 +9,7 @@
     <Project Path="src/Huellitas.Web.Worker/Huellitas.Web.Worker.csproj" />
     <Project Path="src/TelcoNet.Sms/TelcoNet.Sms.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Huellitas.Web.Tests/Huellitas.Web.Tests.csproj" />
+  </Folder>
 </Solution>
