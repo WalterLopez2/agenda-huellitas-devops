@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agenda Huellitas</title>
+<style>
+  :root { --fondo: #f4f6f8; --tarjeta: #fff; --texto: #1d2733; --suave: #5f6b7a; --borde: #d9e0e7; --primario: #2563a6; --ok: #1f7a4d; --error: #b3261e; }
+  @media (prefers-color-scheme: dark) {
+    :root { --fondo: #12161b; --tarjeta: #1b2129; --texto: #e6ebf0; --suave: #9aa6b2; --borde: #2c3540; --primario: #6aa6e8; --ok: #5cc995; --error: #f08a84; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--fondo); color: var(--texto); font: 16px/1.5 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 24px 16px; display: grid; gap: 16px; grid-template-columns: 1fr 1fr; }
+  h1 { grid-column: 1 / -1; margin: 0; font-size: 26px; }
+  section { background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 12px; padding: 16px; }
+  h2 { margin: 0 0 12px; font-size: 18px; }
+  label { display: block; margin-bottom: 10px; font-size: 14px; color: var(--suave); }
+  input, select, button { font: inherit; width: 100%; margin-top: 4px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--borde); background: var(--fondo); color: var(--texto); }
+  button { background: var(--primario); color: #fff; border: 0; cursor: pointer; }
+  .fila { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  #mensaje { min-height: 24px; margin: 10px 0 0; }
+  .ok { color: var(--ok); } .error { color: var(--error); }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { padding: 8px 0; border-bottom: 1px solid var(--borde); display: flex; justify-content: space-between; gap: 8px; }
+  .libres { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  .libres span { border: 1px solid var(--borde); border-radius: 999px; padding: 2px 10px; font-size: 14px; }
+  small { color: var(--suave); }
+  @media (max-width: 700px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Agenda Huellitas</h1>
+
+  <section>
+    <h2>Nueva cita</h2>
+    <form id="formulario">
+      <div class="fila">
+        <label>Dueño <input name="dueno" required></label>
+        <label>Teléfono <input name="telefono" placeholder="9999-0001" required></label>
+      </div>
+      <div class="fila">
+        <label>Mascota <input name="mascota" required></label>
+        <label>Tamaño
+          <select name="tamano"><option value="P">Pequeño</option><option value="M">Mediano</option><option value="G">Grande</option></select>
+        </label>
+      </div>
+      <div class="fila">
+        <label>Servicio
+          <select name="servicio"><option value="Bano">Baño</option><option value="BanoYCorte">Baño y corte</option></select>
+        </label>
+        <label>Hora <input name="hora" type="time" min="08:00" max="16:00" step="1800" value="09:00" required></label>
+      </div>
+      <button>Agendar</button>
+      <p id="mensaje" role="status"></p>
+    </form>
+  </section>
+
+  <section>
+    <h2>Agenda del día</h2>
+    <label>Fecha <input id="fecha" type="date"></label>
+    <small>Horas libres</small>
+    <div class="libres" id="libres"></div>
+    <ul id="citas"></ul>
+  </section>
+</main>
+
+<script>
+  const fecha = document.getElementById('fecha');
+  const mensaje = document.getElementById('mensaje');
+  fecha.value = new Date().toLocaleDateString('en-CA');
+
+  async function cargarDia() {
+    const [libres, dia] = await Promise.all([
+      fetch(`/disponibilidad?fecha=${fecha.value}`).then(r => r.json()),
+      fetch(`/citas?fecha=${fecha.value}&pagina=1&tamano=50`).then(r => r.json())
+    ]);
+
+    document.getElementById('libres').replaceChildren(...libres.map(hora => {
+      const etiqueta = document.createElement('span');
+      etiqueta.textContent = hora;
+      return etiqueta;
+    }));
+
+    const lista = document.getElementById('citas');
+    lista.replaceChildren(...dia.citas.map(cita => {
+      const fila = document.createElement('li');
+      const hora = cita.inicio.slice(11, 16);
+      fila.textContent = `${hora} · ${cita.mascota} (${cita.servicio === 'BanoYCorte' ? 'Baño y corte' : 'Baño'}) · ${cita.dueno}`;
+      const precio = document.createElement('small');
+      precio.textContent = `L ${cita.precio.toFixed(2)}`;
+      fila.append(precio);
+      return fila;
+    }));
+    if (dia.citas.length === 0) lista.innerHTML = '<li><small>No hay citas para este día.</small></li>';
+  }
+
+  document.getElementById('formulario').addEventListener('submit', async evento => {
+    evento.preventDefault();
+    const datos = Object.fromEntries(new FormData(evento.target));
+    const respuesta = await fetch('/citas', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...datos, inicio: `${fecha.value}T${datos.hora}:00` })
+    });
+
+    if (respuesta.ok) {
+      const cita = await respuesta.json();
+      mensaje.className = 'ok';
+      mensaje.textContent = `Cita #${cita.id} agendada. El SMS se enviará en unos segundos.`;
+      cargarDia();
+    } else {
+      mensaje.className = 'error';
+      mensaje.textContent = await respuesta.json();
+    }
+  });
+
+  fecha.addEventListener('change', cargarDia);
+  cargarDia();
+</script>
+</body>
+</html>
