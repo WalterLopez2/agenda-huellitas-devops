@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/herramientas/">
+    <Project Path="herramientas/PruebaDeCarga/PruebaDeCarga.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Huellitas.Web.Antes/Huellitas.Web.Antes.csproj" />
+    <Project Path="src/TelcoNet.Sms/TelcoNet.Sms.csproj" />
+  </Folder>
+</Solution>
