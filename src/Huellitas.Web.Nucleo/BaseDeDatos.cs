@@ -36,6 +36,10 @@ public sealed class BaseDeDatos
             enviado          TEXT,
             ultimo_error     TEXT
         );
+
+        CREATE INDEX IF NOT EXISTS ix_citas_inicio ON citas (inicio);
+        CREATE INDEX IF NOT EXISTS ix_mensajes_cola ON mensajes (estado, disponible_desde);
+        CREATE INDEX IF NOT EXISTS ix_mensajes_cita ON mensajes (cita_id);
         """;
 
     private readonly string _cadenaDeConexion;
