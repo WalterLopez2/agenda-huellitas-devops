@@ -36,10 +36,21 @@ public sealed class RepositorioCitas
         insertar.Parameters.AddWithValue("$precio", (long)(precio * 100));
         var id = Convert.ToInt32(insertar.ExecuteScalar());
 
-        transaccion.Commit();
-
-        return new Cita(id, solicitud.Dueno, solicitud.Telefono, solicitud.Mascota, solicitud.Tamano,
+        var cita = new Cita(id, solicitud.Dueno, solicitud.Telefono, solicitud.Mascota, solicitud.Tamano,
             solicitud.Servicio, solicitud.Inicio, fin, precio);
+        ColaDeMensajes.Encolar(conexion, cita);
+
+        transaccion.Commit();
+        return cita;
+    }
+
+    public Cita? Buscar(int id)
+    {
+        using var conexion = _baseDeDatos.Abrir();
+        using var comando = conexion.CreateCommand();
+        comando.CommandText = $"SELECT {Columnas} FROM citas WHERE id = $id;";
+        comando.Parameters.AddWithValue("$id", id);
+        return Leer(comando).SingleOrDefault();
     }
 
     public IReadOnlyList<Cita> Todas()
