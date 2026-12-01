@@ -53,11 +53,19 @@ public sealed class RepositorioCitas
         return Leer(comando).SingleOrDefault();
     }
 
-    public IReadOnlyList<Cita> Todas()
+    public IReadOnlyList<Cita> DelDia(DateOnly fecha, int pagina, int tamano)
     {
         using var conexion = _baseDeDatos.Abrir();
         using var comando = conexion.CreateCommand();
-        comando.CommandText = $"SELECT {Columnas} FROM citas ORDER BY inicio;";
+        comando.CommandText = $"""
+            SELECT {Columnas} FROM citas
+            WHERE inicio >= $desde AND inicio < $hasta
+            ORDER BY inicio
+            LIMIT $tamano OFFSET $saltar;
+            """;
+        AgregarRangoDelDia(comando, fecha);
+        comando.Parameters.AddWithValue("$tamano", tamano);
+        comando.Parameters.AddWithValue("$saltar", (pagina - 1) * tamano);
         return Leer(comando);
     }
 
@@ -79,9 +87,14 @@ public sealed class RepositorioCitas
         using var conexion = _baseDeDatos.Abrir();
         using var comando = conexion.CreateCommand();
         comando.CommandText = $"SELECT {Columnas} FROM citas WHERE inicio >= $desde AND inicio < $hasta ORDER BY inicio;";
+        AgregarRangoDelDia(comando, fecha);
+        return Leer(comando);
+    }
+
+    private static void AgregarRangoDelDia(SqliteCommand comando, DateOnly fecha)
+    {
         comando.Parameters.AddWithValue("$desde", BaseDeDatos.ATexto(fecha.ToDateTime(TimeOnly.MinValue)));
         comando.Parameters.AddWithValue("$hasta", BaseDeDatos.ATexto(fecha.AddDays(1).ToDateTime(TimeOnly.MinValue)));
-        return Leer(comando);
     }
 
     private static bool HayCruce(SqliteConnection conexion, DateTime inicio, DateTime fin)
