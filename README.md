@@ -1,52 +1,48 @@
-# Agenda web Huellitas
+# Agenda Huellitas · DevOps
 
-Aplicación web para agendar citas de baño y peluquería en la tienda de mascotas Huellitas.
-Al agendar, el dueño recibe un SMS de confirmación por medio de TelcoNet.
+Agenda web para citas de baño y peluquería de la tienda de mascotas Huellitas, ahora con contenedores,
+pipeline de CI/CD, pruebas de punta a punta, observabilidad y despliegue automático en Render.
 
-El repositorio tiene las dos versiones:
-
-| | Antes (`src/Huellitas.Web.Antes`) | Después |
+| | Antes | Después |
 |---|---|---|
-| Piezas | Un solo proceso | Página web + API + base de datos + cola + worker |
-| Dónde viven las citas | Lista en memoria | SQLite (`huellitas.db`) |
-| SMS | Dentro de la petición: el usuario espera 2 s | En una cola: lo envía un worker aparte |
-| Si TelcoNet se cae | Responde 500, pero la cita sí se guardó | Responde 201; el aviso se reintenta solo |
-| Listar citas | Devuelve toda la tabla | Por fecha y paginado |
-| Disponibilidad | Se calcula en cada consulta | Caché de 5 min que se invalida al agendar |
+| Correr el sistema | SDK de .NET y cuatro terminales con `dotnet run` | `docker compose up --build` |
+| Pipeline | Compila y corre las pruebas unitarias | Pruebas → imagen + E2E → despliegue → revisión de producción |
+| Pruebas de la página | Manuales | Playwright con un navegador real (`e2e/`) |
+| Despliegue | No había | Render, solo si todo el pipeline pasó |
+| ¿Qué versión corre? | No se sabe | `/salud` devuelve el commit |
+| Logs | Texto, sin forma de seguir una petición | JSON con `X-Id-Solicitud` en cada petición |
+| Métricas | Avisos pendientes en `/salud` | `/metricas`: peticiones, errores 5xx, citas y avisos |
+| Dependencias | Se actualizan a mano | Dependabot revisa cada semana |
 
-## Anatomía
+## El ciclo DevOps en este repositorio
 
-**Antes**
-
-```mermaid
-flowchart LR
-    cliente["Cliente HTTP"] -- "POST /citas<br/>(espera 2 s)" --> api["API<br/>un solo proceso<br/>citas en memoria"]
-    api -- "SMS dentro<br/>de la petición" --> telconet["TelcoNet"]
-```
-
-**Después**
-
-```mermaid
-flowchart LR
-    navegador["Navegador<br/>index.html + JavaScript"] -- "HTTP / JSON" --> api["API ASP.NET Core<br/>sin estado + caché"]
-    api -- "una transacción:<br/>cita + mensaje" --> db[("SQLite<br/>citas · mensajes")]
-    worker1["Worker 1"] -- "toma mensajes" --> db
-    worker2["Worker 2"] -- "toma mensajes" --> db
-    worker1 -- "SMS" --> telconet["TelcoNet"]
-    worker2 -- "SMS" --> telconet
-```
-
-| Proyecto | Qué hace |
+| Etapa | Dónde vive |
 |---|---|
-| `src/Huellitas.Web.Api` | API y página web (`wwwroot/index.html`), puerto 5080 |
-| `src/Huellitas.Web.Worker` | Toma los mensajes de la cola y envía los SMS |
-| `src/Huellitas.Web.Nucleo` | Reglas de la agenda, acceso a SQLite y la cola de mensajes |
-| `src/TelcoNet.Sms` | Simulación del SDK del proveedor de SMS (tarda 2 s por mensaje) |
-| `herramientas/PruebaDeCarga` | Envía N citas a la vez y mide los tiempos |
+| **Planear** | Decisiones en `adr/` |
+| **Programar** | Una rama por cambio, fusionada a `main` |
+| **Construir** | `Dockerfile`: una imagen con el API y el worker |
+| **Probar** | `tests/` (unitarias e integración) y `e2e/` (Playwright) |
+| **Liberar y desplegar** | `.github/workflows/ci-cd.yml` llama al deploy hook de Render |
+| **Operar** | `docker compose` en local; Render en la nube |
+| **Monitorear** | `/salud/vivo`, `/salud`, `/metricas` y logs JSON |
+| **Retroalimentar** | Un pipeline en rojo bloquea el despliegue; Dependabot abre PRs con actualizaciones |
+
+## Pipeline
+
+```mermaid
+flowchart LR
+    push["push o PR<br/>a main"] --> uno["1. Compilar y<br/>pruebas unitarias"]
+    uno --> dos["2. Imagen Docker +<br/>docker compose +<br/>E2E con Playwright"]
+    dos -- "solo en main" --> tres["3. Deploy hook<br/>de Render"]
+    tres --> cuatro["Esperar a que /salud<br/>muestre el commit"]
+    cuatro --> cinco["Pruebas de humo<br/>contra la URL pública"]
+```
+
+Si una etapa falla, las siguientes no corren y nada llega a producción.
 
 ## Cómo correrlo
 
-Cada comando en una terminal distinta, desde la carpeta del repositorio:
+Sin Docker, desde la carpeta del repositorio (dos terminales):
 
 ```bash
 dotnet run --project src/Huellitas.Web.Api
@@ -56,66 +52,65 @@ dotnet run --project src/Huellitas.Web.Api
 dotnet run --project src/Huellitas.Web.Worker
 ```
 
-Abrir http://localhost:5080 para usar la página. Las pruebas:
+Con Docker, API y worker en contenedores separados en http://localhost:8080:
+
+```bash
+docker compose up --build
+```
+
+Pruebas unitarias y de integración:
 
 ```bash
 dotnet test
 ```
 
-### Demostraciones
-
-Medir la versión anterior (puerto 5070) y la nueva (puerto 5080):
+Pruebas E2E (Playwright levanta el API si no está corriendo):
 
 ```bash
-dotnet run --project src/Huellitas.Web.Antes
+cd e2e
+npm ci
+npx playwright install chromium
+npx playwright test
 ```
 
-```bash
-dotnet run --project herramientas/PruebaDeCarga -- http://localhost:5070 20
-```
+## Observabilidad
 
-```bash
-dotnet run --project herramientas/PruebaDeCarga -- http://localhost:5080 20
-```
+| Endpoint | Para qué |
+|---|---|
+| `/salud/vivo` | ¿El proceso está en pie? (Render lo usa como health check) |
+| `/salud` | ¿Responde la base de datos? ¿Qué commit está corriendo? 503 si la base falla |
+| `/metricas` | Peticiones, errores 5xx, citas agendadas y avisos pendientes, enviados y fallidos |
+| `X-Id-Solicitud` | Encabezado en cada respuesta; aparece en el log de esa petición |
 
-**Desacoplar en el tiempo:** con el worker apagado, agendar sigue funcionando y los avisos se
-acumulan en http://localhost:5080/salud. Al encender el worker, la cola se vacía.
+## Despliegue en Render
 
-**Escalar los workers:** abrir un segundo worker en otra terminal; cada uno toma mensajes distintos
-y la cola se vacía en la mitad del tiempo.
+Configuración de una sola vez:
 
-**TelcoNet caído** (PowerShell):
+1. En Render: **New → Web Service**, conectar este repositorio, runtime **Docker**, plan **Free**.
+2. Variable de entorno `MODO=todo` y *Health Check Path* `/salud/vivo`.
+3. En *Settings → Build & Deploy*: **Auto-Deploy: Off** y copiar el **Deploy Hook**.
+4. En GitHub, *Settings → Secrets and variables → Actions*:
+   - secreto `RENDER_DEPLOY_HOOK` con el deploy hook;
+   - variable `URL_PRODUCCION` con la URL del servicio (`https://...onrender.com`).
+5. En GitHub, *Settings → Branches*: proteger `main` exigiendo que pase el pipeline.
 
-```bash
-$env:TELCONET_CAIDO = "1"; dotnet run --project src/Huellitas.Web.Worker
-```
-
-El API sigue respondiendo 201 y el worker reintenta a los 5, 10, 20 y 40 segundos.
-
-## Mediciones
-
-20 citas enviadas al mismo tiempo con `herramientas/PruebaDeCarga`:
-
-| | Antes | Después |
-|---|---|---|
-| Respuesta promedio | 2,119 ms | 126 – 334 ms |
-| Respuesta más lenta | 2,144 ms | 215 – 1,031 ms |
-| Con TelcoNet caído | 500 (y la cita queda guardada) | 201 |
-
-El análisis de estos números y el siguiente cuello de botella están en el ADR 0002.
+Mientras el secreto o la variable no existan, el pipeline termina en verde sin desplegar y deja un aviso.
 
 ## Decisiones de arquitectura
 
 - [ADR 0001: Enviar los avisos con una cola y un worker](adr/0001-avisos-asincronos-con-cola.md)
 - [ADR 0002: Qué palancas de escalabilidad usar ahora y cuáles dejar para después](adr/0002-palancas-de-escalabilidad.md)
+- [ADR 0003: Empaquetar en contenedores y desplegar en Render desde el pipeline](adr/0003-contenedores-y-despliegue-en-render.md)
 
 ## Historia del repositorio
 
+Las ramas anteriores a `feature/contenedores` construyeron la agenda web (cola de avisos,
+escalabilidad y página). Las de DevOps:
+
 | Rama | Qué cambia |
 |---|---|
-| `adr/0001-avisos-con-cola` | La decisión, escrita antes de programarla |
-| `feature/estado-en-base-de-datos` | Las citas pasan de la memoria a SQLite |
-| `feature/cola-de-avisos` | Cola persistente (outbox), worker, reintentos y pruebas |
-| `feature/escalabilidad` | Índices, paginación y caché con invalidación |
-| `feature/frontend` | Página web para la recepcionista |
-| `docs/adr-0002` | ADR 0002, este README y CI |
+| `feature/contenedores` | Dockerfile, `docker compose` y el script de arranque |
+| `feature/observabilidad` | Salud, versión, id de solicitud, logs JSON y métricas |
+| `test/e2e` | Pruebas de punta a punta con Playwright |
+| `ci/pipeline-completo` | Pipeline de CI/CD y Dependabot |
+| `docs/adr-0003` | ADR 0003 y este README |
