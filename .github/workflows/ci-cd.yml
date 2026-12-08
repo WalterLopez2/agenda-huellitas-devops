@@ -1,0 +1,167 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compilar-y-probar:
+    name: 1. Compilar y pruebas
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Instalar .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restaurar dependencias
+        run: dotnet restore
+
+      - name: Compilar (advertencias como errores)
+        run: dotnet build --no-restore -c Release -warnaserror
+
+      - name: Pruebas unitarias y de integración
+        run: dotnet test --no-build -c Release --logger "trx;LogFileName=resultados.trx" --results-directory resultados
+
+      - name: Guardar resultados de las pruebas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultados-pruebas
+          path: resultados
+
+  contenedor-y-e2e:
+    name: 2. Contenedor y pruebas E2E
+    needs: compilar-y-probar
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ github.sha }}
+      URL_BASE: http://localhost:8080
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Construir la imagen y levantar el API y el worker
+        run: docker compose up --build -d
+
+      - name: Esperar a que el API responda
+        run: |
+          for intento in $(seq 1 30); do
+            if curl -fsS "$URL_BASE/salud/vivo"; then exit 0; fi
+            sleep 2
+          done
+          echo "El API no respondió en 60 segundos"
+          exit 1
+
+      - name: Revisar que el contenedor corre este commit
+        run: curl -fsS "$URL_BASE/salud" | grep -q "$VERSION"
+
+      - name: Instalar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - name: Instalar Playwright
+        working-directory: e2e
+        run: npm ci && npx playwright install --with-deps chromium
+
+      - name: Pruebas E2E contra el contenedor
+        working-directory: e2e
+        run: npx playwright test
+
+      - name: Revisar que el worker envió los avisos
+        run: |
+          for intento in $(seq 1 30); do
+            metricas=$(curl -fsS "$URL_BASE/metricas")
+            if echo "$metricas" | grep -q '"pendientes":0'; then
+              echo "$metricas"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "El worker no vació la cola: $metricas"
+          exit 1
+
+      - name: Logs de los contenedores
+        if: failure()
+        run: docker compose logs
+
+      - name: Guardar el reporte de Playwright
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reporte-playwright
+          path: e2e/playwright-report
+          if-no-files-found: ignore
+
+      - name: Apagar los contenedores
+        if: always()
+        run: docker compose down -v
+
+  desplegar:
+    name: 3. Desplegar en Render
+    needs: contenedor-y-e2e
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: produccion
+      url: ${{ vars.URL_PRODUCCION }}
+    env:
+      GANCHO_DE_DESPLIEGUE: ${{ secrets.RENDER_DEPLOY_HOOK }}
+      URL_BASE: ${{ vars.URL_PRODUCCION }}
+    steps:
+      - name: Revisar que el despliegue está configurado
+        id: configuracion
+        run: |
+          if [ -z "$GANCHO_DE_DESPLIEGUE" ] || [ -z "$URL_BASE" ]; then
+            echo "::warning::Falta el secreto RENDER_DEPLOY_HOOK o la variable URL_PRODUCCION. No se despliega."
+            echo "lista=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "lista=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Pedir el despliegue a Render
+        if: steps.configuracion.outputs.lista == 'true'
+        run: curl -fsS -X POST "$GANCHO_DE_DESPLIEGUE" > /dev/null
+
+      - name: Esperar a que producción corra este commit
+        if: steps.configuracion.outputs.lista == 'true'
+        run: |
+          for intento in $(seq 1 40); do
+            if curl -fsS "$URL_BASE/salud" | grep -q "$GITHUB_SHA"; then
+              echo "Producción ya corre $GITHUB_SHA"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "Producción no mostró la versión nueva en 10 minutos"
+          exit 1
+
+      - name: Descargar código
+        if: steps.configuracion.outputs.lista == 'true'
+        uses: actions/checkout@v4
+
+      - name: Instalar Node
+        if: steps.configuracion.outputs.lista == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - name: Pruebas de humo contra producción
+        if: steps.configuracion.outputs.lista == 'true'
+        working-directory: e2e
+        run: npm ci && npx playwright install --with-deps chromium && npx playwright test --grep @humo
