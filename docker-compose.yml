@@ -1,0 +1,26 @@
+x-imagen: &imagen
+  build:
+    context: .
+    args:
+      VERSION: ${VERSION:-local}
+  image: agenda-huellitas:${VERSION:-local}
+  volumes:
+    - datos:/datos
+
+services:
+  api:
+    <<: *imagen
+    environment:
+      MODO: api
+    ports:
+      - "8080:8080"
+
+  worker:
+    <<: *imagen
+    environment:
+      MODO: worker
+    depends_on:
+      - api
+
+volumes:
+  datos:
