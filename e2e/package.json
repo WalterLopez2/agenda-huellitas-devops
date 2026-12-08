@@ -1,0 +1,11 @@
+{
+  "name": "agenda-huellitas-e2e",
+  "private": true,
+  "scripts": {
+    "test": "playwright test",
+    "humo": "playwright test --grep @humo"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2"
+  }
+}
