@@ -53,6 +53,14 @@ public sealed class RepositorioCitas
         return Leer(comando).SingleOrDefault();
     }
 
+    public int Contar()
+    {
+        using var conexion = _baseDeDatos.Abrir();
+        using var comando = conexion.CreateCommand();
+        comando.CommandText = "SELECT COUNT(*) FROM citas;";
+        return Convert.ToInt32(comando.ExecuteScalar());
+    }
+
     public IReadOnlyList<Cita> DelDia(DateOnly fecha, int pagina, int tamano)
     {
         using var conexion = _baseDeDatos.Abrir();

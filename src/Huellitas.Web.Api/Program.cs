@@ -1,19 +1,51 @@
+using System.Diagnostics;
+using Huellitas.Web.Api;
 using Huellitas.Web.Nucleo;
 using Microsoft.AspNetCore.OutputCaching;
 
 const int TamanoMaximoDePagina = 100;
 const string EtiquetaAgenda = "agenda";
+const string EncabezadoIdSolicitud = "X-Id-Solicitud";
 
 var builder = WebApplication.CreateBuilder(args);
 
+if (!builder.Environment.IsDevelopment())
+{
+    builder.Logging.ClearProviders();
+    builder.Logging.AddJsonConsole(opciones => opciones.IncludeScopes = true);
+}
+
+var version = builder.Configuration["RENDER_GIT_COMMIT"] ?? builder.Configuration["VERSION"] ?? "local";
 var baseDeDatos = new BaseDeDatos(builder.Configuration.GetConnectionString("Huellitas")!);
 baseDeDatos.CrearTablas();
 builder.Services.AddSingleton(baseDeDatos);
 builder.Services.AddSingleton<RepositorioCitas>();
 builder.Services.AddSingleton<ColaDeMensajes>();
+builder.Services.AddSingleton(new Metricas(version));
 builder.Services.AddOutputCache();
 
 var app = builder.Build();
+
+app.Use(async (contexto, siguiente) =>
+{
+    var log = contexto.RequestServices.GetRequiredService<ILogger<Program>>();
+    var metricas = contexto.RequestServices.GetRequiredService<Metricas>();
+    var id = contexto.Request.Headers[EncabezadoIdSolicitud].FirstOrDefault() ?? Guid.NewGuid().ToString("N")[..12];
+    contexto.Response.Headers[EncabezadoIdSolicitud] = id;
+
+    using var alcance = log.BeginScope(new Dictionary<string, object> { ["IdSolicitud"] = id });
+    var reloj = Stopwatch.StartNew();
+    try
+    {
+        await siguiente(contexto);
+    }
+    finally
+    {
+        metricas.Registrar(contexto.Response.StatusCode);
+        log.LogInformation("{Metodo} {Ruta} respondió {Estado} en {Milisegundos} ms",
+            contexto.Request.Method, contexto.Request.Path, contexto.Response.StatusCode, reloj.ElapsedMilliseconds);
+    }
+});
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
@@ -50,11 +82,41 @@ app.MapGet("/disponibilidad", (DateOnly fecha, RepositorioCitas citas, ILogger<P
     return citas.HorasLibres(fecha);
 }).CacheOutput(politica => politica.Expire(TimeSpan.FromMinutes(5)).SetVaryByQuery("fecha").Tag(EtiquetaAgenda));
 
-app.MapGet("/salud", (ColaDeMensajes cola) => new
+app.MapGet("/salud/vivo", () => Results.Ok("vivo"));
+
+app.MapGet("/salud", (ColaDeMensajes cola, Metricas metricas, ILogger<Program> log) =>
 {
-    estado = "ok",
-    avisosPendientes = cola.Contar("pendiente"),
-    avisosFallidos = cola.Contar("fallido")
+    try
+    {
+        return Results.Ok(new
+        {
+            estado = "ok",
+            version = metricas.Version,
+            activoDesde = metricas.ActivoDesde,
+            avisosPendientes = cola.Contar("pendiente"),
+            avisosFallidos = cola.Contar("fallido")
+        });
+    }
+    catch (Exception error)
+    {
+        log.LogError(error, "La base de datos no responde");
+        return Results.Json(new { estado = "sin base de datos", version = metricas.Version }, statusCode: 503);
+    }
+});
+
+app.MapGet("/metricas", (Metricas metricas, RepositorioCitas citas, ColaDeMensajes cola) => new
+{
+    version = metricas.Version,
+    segundosActivo = (int)(DateTime.UtcNow - metricas.ActivoDesde).TotalSeconds,
+    peticiones = metricas.Peticiones,
+    errores5xx = metricas.Errores,
+    citasAgendadas = citas.Contar(),
+    avisos = new
+    {
+        pendientes = cola.Contar("pendiente"),
+        enviados = cola.Contar("enviado"),
+        fallidos = cola.Contar("fallido")
+    }
 });
 
 app.Run();

@@ -2,11 +2,20 @@ using Huellitas.Web.Nucleo;
 using Huellitas.Web.Worker;
 
 var builder = Host.CreateApplicationBuilder(args);
-builder.Logging.AddSimpleConsole(opciones =>
+builder.Logging.ClearProviders();
+
+if (builder.Environment.IsDevelopment())
 {
-    opciones.SingleLine = true;
-    opciones.TimestampFormat = "HH:mm:ss ";
-});
+    builder.Logging.AddSimpleConsole(opciones =>
+    {
+        opciones.SingleLine = true;
+        opciones.TimestampFormat = "HH:mm:ss ";
+    });
+}
+else
+{
+    builder.Logging.AddJsonConsole();
+}
 
 var baseDeDatos = new BaseDeDatos(builder.Configuration.GetConnectionString("Huellitas")!);
 baseDeDatos.CrearTablas();
