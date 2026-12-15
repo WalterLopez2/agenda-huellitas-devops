@@ -1,0 +1,49 @@
+diff --git a/src/Huellitas.Web.Api/Program.cs b/src/Huellitas.Web.Api/Program.cs
+index 4526652..7704bdd 100644
+--- a/src/Huellitas.Web.Api/Program.cs
++++ b/src/Huellitas.Web.Api/Program.cs
+@@ -76,6 +76,14 @@ app.MapGet("/citas/{id:int}", (int id, RepositorioCitas citas, ColaDeMensajes co
+         ? Results.Ok(new { cita, aviso = cola.EstadoDelAviso(id) })
+         : Results.NotFound());
+ 
++app.MapDelete("/citas/{id:int}", async (int id, RepositorioCitas citas, IOutputCacheStore cache, CancellationToken cancelar) =>
++{
++    if (!citas.Cancelar(id)) return Results.NotFound();
++
++    await cache.EvictByTagAsync(EtiquetaAgenda, cancelar);
++    return Results.NoContent();
++});
++
+ app.MapGet("/disponibilidad", (DateOnly fecha, RepositorioCitas citas, ILogger<Program> log) =>
+ {
+     log.LogInformation("Calculando la disponibilidad del {Fecha} en la base de datos", fecha);
+diff --git a/src/Huellitas.Web.Nucleo/RepositorioCitas.cs b/src/Huellitas.Web.Nucleo/RepositorioCitas.cs
+index 92ab7e1..a7d9d2d 100644
+--- a/src/Huellitas.Web.Nucleo/RepositorioCitas.cs
++++ b/src/Huellitas.Web.Nucleo/RepositorioCitas.cs
+@@ -44,6 +44,25 @@ public sealed class RepositorioCitas
+         return cita;
+     }
+ 
++    public bool Cancelar(int id)
++    {
++        using var conexion = _baseDeDatos.Abrir();
++        using var transaccion = conexion.BeginTransaction();
++
++        using var borrarMensajes = conexion.CreateCommand();
++        borrarMensajes.CommandText = "DELETE FROM mensajes WHERE cita_id = $id;";
++        borrarMensajes.Parameters.AddWithValue("$id", id);
++        borrarMensajes.ExecuteNonQuery();
++
++        using var borrarCita = conexion.CreateCommand();
++        borrarCita.CommandText = "DELETE FROM citas WHERE id = $id;";
++        borrarCita.Parameters.AddWithValue("$id", id);
++        var canceladas = borrarCita.ExecuteNonQuery();
++
++        transaccion.Commit();
++        return canceladas == 1;
++    }
++
+     public Cita? Buscar(int id)
+     {
+         using var conexion = _baseDeDatos.Abrir();
