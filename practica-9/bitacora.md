@@ -66,17 +66,53 @@ no existía.
 
 ## Decisión
 
-Me quedé con la **propuesta 2**.
+Me quedé con la **propuesta 2** (commit `2df9ab2`).
+
+### Prompt 3 · corrección pedida en la revisión
+
+> Centraliza el filtro `cancelada_en IS NULL` en un solo lugar para no depender de acordarse en cada consulta.
+
+**Corrección de la IA:** una vista `citas_activas` en la base de datos. Las cinco lecturas de citas
+pasaron a usar la vista; solo el `UPDATE` que cancela sigue usando la tabla. Resultado: 29 de 29
+pruebas en verde, y la consulta por fecha sigue usando el índice `ix_citas_inicio`.
 
 ## Mis críticas al diff
 
-<!-- Mínimo tres. Para cada una: qué viste en el código, si lo aceptas, lo corriges o lo rechazas,
-     y con qué principio del curso lo justificas (por número). -->
+Las decisiones de cada crítica son mías: las tomé al revisar los diffs. La IA me ayudó a redactarlas.
 
-### Crítica 1
+### Crítica 1 · Rechacé la propuesta 1 aunque era más corta
 
-### Crítica 2
+**Qué vi:** la propuesta 1 resolvía la tarea con 27 líneas, pero cancelar era **borrar** la cita y
+todos sus mensajes, incluidos los SMS que ya se habían enviado.
 
-### Crítica 3
+**Decisión: rechazada.** Más corto no es mejor si se pierde información del negocio. Con esa versión
+la tienda no podría saber cuántas citas se cancelan, y desaparece la evidencia de que un SMS sí
+salió. Que los tests pasaran no bastaba: los tests no preguntaban por el historial, así que la
+verificación (principio 12) tenía que ser mía, leyendo el diff y no solo el resultado de la suite.
 
-## Qué aprendí de dirigir a la IA
+### Crítica 2 · Pedí corregir el filtro repetido
+
+**Qué vi:** en la propuesta 2, la condición `cancelada_en IS NULL` estaba copiada en cinco consultas.
+Cualquier consulta nueva que la olvide mostraría citas canceladas como activas, y ninguna prueba lo
+avisaría hasta que pasara.
+
+**Decisión: corregida** (prompt 3). Es conocimiento duplicado (DRY): la regla "una cita activa es la
+que no está cancelada" tiene que vivir en un solo lugar. Con la vista `citas_activas`, quien escriba
+una consulta nueva ya no tiene que acordarse.
+
+### Crítica 3 · Acepté la migración automática, con reserva
+
+**Qué vi:** al arrancar, la app revisa si la tabla `citas` tiene la columna `cancelada_en` y, si no,
+la agrega sola.
+
+**Decisión: aceptada con reserva.** Para este proyecto es lo más simple (KISS) y la IA comprobó que
+funciona con una base creada por la versión anterior. Pero en un sistema real no quiero que un
+proceso cambie la estructura de la base por su cuenta al iniciar: preferiría migraciones numeradas,
+revisadas en un PR y aplicadas en un paso propio del despliegue.
+
+### Observación adicional · El contexto funcionó
+
+La IA no tocó los tests, no agregó paquetes y siguió las convenciones del `CLAUDE.md`: nombres en
+español, SQL con parámetros, invalidar la caché de `agenda` y cero advertencias. Las reglas del
+repositorio y los tests escritos antes hicieron que el agente se corrigiera con nuestra propia red
+de seguridad en vez de con su criterio.
