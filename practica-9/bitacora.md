@@ -116,3 +116,22 @@ La IA no tocó los tests, no agregó paquetes y siguió las convenciones del `CL
 español, SQL con parámetros, invalidar la caché de `agenda` y cero advertencias. Las reglas del
 repositorio y los tests escritos antes hicieron que el agente se corrigiera con nuestra propia red
 de seguridad en vez de con su criterio.
+
+## Calculadora de tokens y costo
+
+Hecha por la IA a pedido mío (`herramientas/CalculadoraDeTokens`, con 5 pruebas). Estima los tokens
+de un texto con la regla de unos 4 caracteres por token y calcula cuánto costaría enviarlo como
+entrada con tres tipos de modelo: una vez, muchas veces y con caché de prompts. Una de sus pruebas
+comprueba que da el mismo resultado que el medidor del curso (283 tokens con el modelo frontier
+cuestan $0.004245).
+
+Resultado con nuestro `CLAUDE.md`, que el agente recibe en cada mensaje (533 tokens, 0.267 % de una
+ventana de 200,000):
+
+| Modelo | 100,000 mensajes | Con caché |
+|---|---|---|
+| Frontier ($15 / 1M) | $799.50 | $79.96 |
+| Medio ($3 / 1M) | $159.90 | $15.99 |
+| Pequeño ($0.25 / 1M) | $13.33 | $1.33 |
+
+Mi prompt 1 ("Implementa cancelar cita sin tocar los tests, que pasen todos") son unos 16 tokens.
