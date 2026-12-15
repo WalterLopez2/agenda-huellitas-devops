@@ -44,11 +44,31 @@ public sealed class RepositorioCitas
         return cita;
     }
 
+    public bool Cancelar(int id)
+    {
+        using var conexion = _baseDeDatos.Abrir();
+        using var transaccion = conexion.BeginTransaction();
+
+        using var marcarCita = conexion.CreateCommand();
+        marcarCita.CommandText = "UPDATE citas SET cancelada_en = $ahora WHERE id = $id AND cancelada_en IS NULL;";
+        marcarCita.Parameters.AddWithValue("$id", id);
+        marcarCita.Parameters.AddWithValue("$ahora", BaseDeDatos.ATexto(DateTime.Now));
+        if (marcarCita.ExecuteNonQuery() == 0) return false;
+
+        using var cancelarAviso = conexion.CreateCommand();
+        cancelarAviso.CommandText = "UPDATE mensajes SET estado = 'cancelado' WHERE cita_id = $id AND estado = 'pendiente';";
+        cancelarAviso.Parameters.AddWithValue("$id", id);
+        cancelarAviso.ExecuteNonQuery();
+
+        transaccion.Commit();
+        return true;
+    }
+
     public Cita? Buscar(int id)
     {
         using var conexion = _baseDeDatos.Abrir();
         using var comando = conexion.CreateCommand();
-        comando.CommandText = $"SELECT {Columnas} FROM citas WHERE id = $id;";
+        comando.CommandText = $"SELECT {Columnas} FROM citas WHERE id = $id AND cancelada_en IS NULL;";
         comando.Parameters.AddWithValue("$id", id);
         return Leer(comando).SingleOrDefault();
     }
@@ -57,7 +77,7 @@ public sealed class RepositorioCitas
     {
         using var conexion = _baseDeDatos.Abrir();
         using var comando = conexion.CreateCommand();
-        comando.CommandText = "SELECT COUNT(*) FROM citas;";
+        comando.CommandText = "SELECT COUNT(*) FROM citas WHERE cancelada_en IS NULL;";
         return Convert.ToInt32(comando.ExecuteScalar());
     }
 
@@ -67,7 +87,7 @@ public sealed class RepositorioCitas
         using var comando = conexion.CreateCommand();
         comando.CommandText = $"""
             SELECT {Columnas} FROM citas
-            WHERE inicio >= $desde AND inicio < $hasta
+            WHERE inicio >= $desde AND inicio < $hasta AND cancelada_en IS NULL
             ORDER BY inicio
             LIMIT $tamano OFFSET $saltar;
             """;
@@ -94,7 +114,7 @@ public sealed class RepositorioCitas
     {
         using var conexion = _baseDeDatos.Abrir();
         using var comando = conexion.CreateCommand();
-        comando.CommandText = $"SELECT {Columnas} FROM citas WHERE inicio >= $desde AND inicio < $hasta ORDER BY inicio;";
+        comando.CommandText = $"SELECT {Columnas} FROM citas WHERE inicio >= $desde AND inicio < $hasta AND cancelada_en IS NULL ORDER BY inicio;";
         AgregarRangoDelDia(comando, fecha);
         return Leer(comando);
     }
@@ -111,7 +131,7 @@ public sealed class RepositorioCitas
         comando.CommandText = """
             SELECT EXISTS (
                 SELECT 1 FROM citas
-                WHERE inicio >= $inicioDelDia AND inicio < $fin AND fin > $inicio
+                WHERE inicio >= $inicioDelDia AND inicio < $fin AND fin > $inicio AND cancelada_en IS NULL
             );
             """;
         comando.Parameters.AddWithValue("$inicioDelDia", BaseDeDatos.ATexto(inicio.Date));
