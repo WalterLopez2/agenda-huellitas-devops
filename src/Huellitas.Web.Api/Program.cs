@@ -76,6 +76,14 @@ app.MapGet("/citas/{id:int}", (int id, RepositorioCitas citas, ColaDeMensajes co
         ? Results.Ok(new { cita, aviso = cola.EstadoDelAviso(id) })
         : Results.NotFound());
 
+app.MapDelete("/citas/{id:int}", async (int id, RepositorioCitas citas, IOutputCacheStore cache, CancellationToken cancelar) =>
+{
+    if (!citas.Cancelar(id)) return Results.NotFound();
+
+    await cache.EvictByTagAsync(EtiquetaAgenda, cancelar);
+    return Results.NoContent();
+});
+
 app.MapGet("/disponibilidad", (DateOnly fecha, RepositorioCitas citas, ILogger<Program> log) =>
 {
     log.LogInformation("Calculando la disponibilidad del {Fecha} en la base de datos", fecha);

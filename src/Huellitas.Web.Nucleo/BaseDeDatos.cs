@@ -19,7 +19,8 @@ public sealed class BaseDeDatos
             servicio        TEXT    NOT NULL,
             inicio          TEXT    NOT NULL,
             fin             TEXT    NOT NULL,
-            precio_centavos INTEGER NOT NULL
+            precio_centavos INTEGER NOT NULL,
+            cancelada_en    TEXT
         );
 
         CREATE TABLE IF NOT EXISTS mensajes (
@@ -58,6 +59,16 @@ public sealed class BaseDeDatos
     {
         using var conexion = Abrir();
         Ejecutar(conexion, Esquema);
+        AgregarColumnaCanceladaEnSiFalta(conexion);
+        Ejecutar(conexion, "CREATE VIEW IF NOT EXISTS citas_activas AS SELECT * FROM citas WHERE cancelada_en IS NULL;");
+    }
+
+    private static void AgregarColumnaCanceladaEnSiFalta(SqliteConnection conexion)
+    {
+        using var consulta = conexion.CreateCommand();
+        consulta.CommandText = "SELECT COUNT(*) FROM pragma_table_info('citas') WHERE name = 'cancelada_en';";
+        if (Convert.ToInt32(consulta.ExecuteScalar()) == 0)
+            Ejecutar(conexion, "ALTER TABLE citas ADD COLUMN cancelada_en TEXT;");
     }
 
     public static string ATexto(DateTime fecha) => fecha.ToString(FormatoFecha, CultureInfo.InvariantCulture);

@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/herramientas/">
+    <Project Path="herramientas/CalculadoraDeTokens/CalculadoraDeTokens.csproj" />
     <Project Path="herramientas/PruebaDeCarga/PruebaDeCarga.csproj" />
   </Folder>
   <Folder Name="/src/">

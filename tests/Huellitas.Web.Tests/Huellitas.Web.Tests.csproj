@@ -22,6 +22,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Huellitas.Web.Nucleo\Huellitas.Web.Nucleo.csproj" />
     <ProjectReference Include="..\..\src\Huellitas.Web.Api\Huellitas.Web.Api.csproj" />
+    <ProjectReference Include="..\..\herramientas\CalculadoraDeTokens\CalculadoraDeTokens.csproj" />
   </ItemGroup>
 
 </Project>
