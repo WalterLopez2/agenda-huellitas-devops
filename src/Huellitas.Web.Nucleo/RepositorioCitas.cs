@@ -68,7 +68,7 @@ public sealed class RepositorioCitas
     {
         using var conexion = _baseDeDatos.Abrir();
         using var comando = conexion.CreateCommand();
-        comando.CommandText = $"SELECT {Columnas} FROM citas WHERE id = $id AND cancelada_en IS NULL;";
+        comando.CommandText = $"SELECT {Columnas} FROM citas_activas WHERE id = $id;";
         comando.Parameters.AddWithValue("$id", id);
         return Leer(comando).SingleOrDefault();
     }
@@ -77,7 +77,7 @@ public sealed class RepositorioCitas
     {
         using var conexion = _baseDeDatos.Abrir();
         using var comando = conexion.CreateCommand();
-        comando.CommandText = "SELECT COUNT(*) FROM citas WHERE cancelada_en IS NULL;";
+        comando.CommandText = "SELECT COUNT(*) FROM citas_activas;";
         return Convert.ToInt32(comando.ExecuteScalar());
     }
 
@@ -86,8 +86,8 @@ public sealed class RepositorioCitas
         using var conexion = _baseDeDatos.Abrir();
         using var comando = conexion.CreateCommand();
         comando.CommandText = $"""
-            SELECT {Columnas} FROM citas
-            WHERE inicio >= $desde AND inicio < $hasta AND cancelada_en IS NULL
+            SELECT {Columnas} FROM citas_activas
+            WHERE inicio >= $desde AND inicio < $hasta
             ORDER BY inicio
             LIMIT $tamano OFFSET $saltar;
             """;
@@ -114,7 +114,7 @@ public sealed class RepositorioCitas
     {
         using var conexion = _baseDeDatos.Abrir();
         using var comando = conexion.CreateCommand();
-        comando.CommandText = $"SELECT {Columnas} FROM citas WHERE inicio >= $desde AND inicio < $hasta AND cancelada_en IS NULL ORDER BY inicio;";
+        comando.CommandText = $"SELECT {Columnas} FROM citas_activas WHERE inicio >= $desde AND inicio < $hasta ORDER BY inicio;";
         AgregarRangoDelDia(comando, fecha);
         return Leer(comando);
     }
@@ -130,8 +130,8 @@ public sealed class RepositorioCitas
         using var comando = conexion.CreateCommand();
         comando.CommandText = """
             SELECT EXISTS (
-                SELECT 1 FROM citas
-                WHERE inicio >= $inicioDelDia AND inicio < $fin AND fin > $inicio AND cancelada_en IS NULL
+                SELECT 1 FROM citas_activas
+                WHERE inicio >= $inicioDelDia AND inicio < $fin AND fin > $inicio
             );
             """;
         comando.Parameters.AddWithValue("$inicioDelDia", BaseDeDatos.ATexto(inicio.Date));

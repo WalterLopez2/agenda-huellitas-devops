@@ -60,6 +60,7 @@ public sealed class BaseDeDatos
         using var conexion = Abrir();
         Ejecutar(conexion, Esquema);
         AgregarColumnaCanceladaEnSiFalta(conexion);
+        Ejecutar(conexion, "CREATE VIEW IF NOT EXISTS citas_activas AS SELECT * FROM citas WHERE cancelada_en IS NULL;");
     }
 
     private static void AgregarColumnaCanceladaEnSiFalta(SqliteConnection conexion)
